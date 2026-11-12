@@ -131,6 +131,9 @@ typedef struct RodsArguments {
     char* acl_string;
     int kv_pass;
     char* kv_pass_string;
+
+    // iput --multi-connection (since 5.1.90)
+    int multi_connection;
 } rodsArguments_t;
 
 #ifdef __cplusplus
