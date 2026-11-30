@@ -20,7 +20,6 @@
 #include <climits>
 #include <cstring>
 #include <string>
-#include <string_view>
 #include <vector>
 
 using log_api = irods::experimental::log::api;
@@ -317,7 +316,7 @@ int file_checksum(RsComm* _comm,
         return std::tolower(_ch);
     });
 
-    std::string_view hash_policy;
+    std::string hash_policy;
     try {
         hash_policy = irods::get_server_property<const std::string>(irods::KW_CFG_MATCH_HASH_POLICY);
     }
@@ -330,7 +329,7 @@ int file_checksum(RsComm* _comm,
     }
 
     // Check the hash scheme against the policy if necessary.
-    std::string_view final_scheme = hash_scheme;
+    std::string final_scheme = hash_scheme;
     if (!chkstr_scheme.empty()) {
         if (!hash_policy.empty()) {
             if (irods::STRICT_HASH_POLICY == hash_policy) {
@@ -343,8 +342,11 @@ int file_checksum(RsComm* _comm,
         final_scheme = chkstr_scheme;
     }
 
-    rodsLog(LOG_DEBUG, "file_checksum :: final_scheme [%s]  chkstr_scheme [%s]  hash_policy [%s]",
-            final_scheme.data(), chkstr_scheme.c_str(), hash_policy.data());
+    rodsLog(LOG_DEBUG,
+            "file_checksum :: final_scheme [%s]  chkstr_scheme [%s]  hash_policy [%s]",
+            final_scheme.c_str(),
+            chkstr_scheme.c_str(),
+            hash_policy.c_str());
 
     irods::file_object_ptr file_ptr{
         new irods::file_object{_comm, _logical_path, _filename, _resource_hierarchy, -1, 0, O_RDONLY}};
@@ -368,7 +370,7 @@ int file_checksum(RsComm* _comm,
 
     // Create a hasher object and init given a scheme if it is unsupported then default to md5.
     irods::Hasher hasher;
-    if (const auto error = irods::getHasher(final_scheme.data(), hasher); !error.ok()) {
+    if (const auto error = irods::getHasher(final_scheme, hasher); !error.ok()) {
         irods::log(PASS(error));
         if (!irods::getHasher(irods::MD5_NAME, hasher).ok()) {
             return error.code();
