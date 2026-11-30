@@ -317,7 +317,7 @@ int file_checksum(RsComm* _comm,
         return std::tolower(_ch);
     });
 
-    std::string_view hash_policy;
+    std::string hash_policy;
     try {
         hash_policy = irods::get_server_property<const std::string>(irods::KW_CFG_MATCH_HASH_POLICY);
     }
