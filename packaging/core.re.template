@@ -310,7 +310,7 @@ acSetChkFilePathPerm {msiSetChkFilePathPerm("disallowPathReg"); }
 #      being appended to the physical path. Attempting to set the value to anything
 #      other than 0, 1, or 2 will result in an error.
 #
-#      See msi_set_random_scheme_suffix_length() for information about changing
+#      See msi_random_scheme_set_suffix_length() for information about changing
 #      the length of the generated suffix string.
 #
 #    msi_random_scheme_set_suffix_length(length) - Set the random scheme suffix
@@ -328,7 +328,7 @@ acSetChkFilePathPerm {msiSetChkFilePathPerm("disallowPathReg"); }
 # This default is GRAFT_PATH scheme with addUserName == yes and trimDirCnt == 1.
 # Note : if trimDirCnt is greater than 1, the home or trash entry will be
 # taken out.
-# acSetVaultPathPolicy { msiSetRandomScheme; msi_random_scheme_set_style(0); msi_random_scheme_suffix_set_length(5); }
+# acSetVaultPathPolicy { msiSetRandomScheme; msi_random_scheme_set_style(0); msi_random_scheme_set_suffix_length(5); }
 acSetVaultPathPolicy { msiSetGraftPathScheme("no","1"); }
 #
 # 18) acPreProcForCollCreate - This is the PreProcessing rule for creating
