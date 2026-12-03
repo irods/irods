@@ -57,7 +57,7 @@ _rcRmColl( rcComm_t *conn, collInp_t *rmCollInp,
  *         unregistered instead of deleted. i.e., physical files and directories
  *         in this collection are not deleted. This keyWd has no value.
  *    \n RMTRASH_KW - delete the trash in this path.  This keyWd has no value.
- *    \n ADMIN_RMTRASH_KW - ddmin user delete other user's trash in this path.
+ *    \n ADMIN_RMTRASH_KW - admin user delete other user's trash in this path.
  *         This keyWd has no value.
  * \param[in] vFlag - Verbose flag. Verbose output if set to greater than 0.
  *
