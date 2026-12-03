@@ -286,6 +286,51 @@ class Test_Native_Rule_Engine_Plugin(resource_suite.ResourceBase, unittest.TestC
 
     @unittest.skipIf(plugin_name == 'irods_rule_engine_plugin-python', 'Native only test when not in a topology')
     @unittest.skipIf(test.settings.TOPOLOGY_FROM_RESOURCE_SERVER, 'Do not run in topology on resource server')
+    def test_peps_for_multi_connection_put(self):
+        # iput --multi-connection opens, writes and closes the replica over several connections
+        # instead of calling the put API, so the put API PEPs do not fire. The replica open and
+        # close PEPs and acPostProcForPut do.
+        attr = 'test_peps_for_multi_connection_put'
+        rules = textwrap.dedent('''
+            pep_api_data_obj_put_pre (*INSTANCE_NAME, *COMM, *DATAOBJINP, *BUFFER, *PORTAL_OPR_OUT)
+            {{
+                msiAddKeyVal(*key_val_pair,"{0}","data-obj-put-pre");
+                msiAssociateKeyValuePairsToObj(*key_val_pair,"{1}","-R");
+            }}
+            pep_api_replica_open_post (*INSTANCE_NAME, *COMM, *DATAOBJINP, *JSON_OUTPUT)
+            {{
+                msiAddKeyVal(*key_val_pair,"{0}","replica-open-post");
+                msiAssociateKeyValuePairsToObj(*key_val_pair,"{1}","-R");
+            }}
+            pep_api_data_obj_close_post (*INSTANCE_NAME, *COMM, *DATAOBJCLOSEINP)
+            {{
+                msiAddKeyVal(*key_val_pair,"{0}","data-obj-close-post");
+                msiAssociateKeyValuePairsToObj(*key_val_pair,"{1}","-R");
+            }}
+            acPostProcForPut
+            {{
+                msiAddKeyVal(*key_val_pair,"{0}","post-proc-for-put");
+                msiAssociateKeyValuePairsToObj(*key_val_pair,"{1}","-R");
+            }}
+        ''').format(attr, self.resc_name)
+
+        local_file = os.path.join(self.admin.local_session_dir, attr)
+        lib.make_file(local_file, 40000000, 'arbitrary')
+
+        try:
+            self.reset_resource()
+            self.helper_test_pep_with_metadata(
+                rules, ['iput', '-f', '--multi-connection', local_file, attr], attr,
+                {'data-obj-put-pre': False, 'replica-open-post': True, 'data-obj-close-post': True, 'post-proc-for-put': True})
+
+        finally:
+            self.admin.run_icommand(['irm', '-f', attr])
+            os.unlink(local_file)
+            self.admin.assert_icommand(['iadmin', 'rmresc', self.resc_name])
+            self.admin.assert_icommand(['iadmin', 'rum'])
+
+    @unittest.skipIf(plugin_name == 'irods_rule_engine_plugin-python', 'Native only test when not in a topology')
+    @unittest.skipIf(test.settings.TOPOLOGY_FROM_RESOURCE_SERVER, 'Do not run in topology on resource server')
     def test_dynamic_policy_enforcement_point_exception_for_plugins__4128(self):
         pre_pep_map = {
             'irods_rule_engine_plugin-irods_rule_language': textwrap.dedent(f'''
