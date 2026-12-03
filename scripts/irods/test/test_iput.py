@@ -24,7 +24,8 @@ PARALLEL_PUT_MARKER = 'Parallel put:'
 
 
 class Test_Iput_Large_File_Base(session.make_sessions_mixin(rodsadmins, rodsusers)):
-    """Tests which put files large enough for a parallel transfer.
+    """
+    Tests which put files large enough for a parallel transfer.
 
     Every iput goes through iput(), which adds iput_options. Test_Iput runs these tests with
     the default put and Test_Iput_Multi_Connection runs them with --multi-connection.
