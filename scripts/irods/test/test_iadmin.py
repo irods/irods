@@ -1588,6 +1588,53 @@ class Test_Iadmin(resource_suite.ResourceBase, unittest.TestCase):
         finally:
             IrodsController().reload_configuration()
 
+    def test_multi_connection_put_to_resource_on_host_alias(self):
+        # iput --multi-connection connects to the host of the resource, so the client must be able
+        # to resolve the alias too. HOSTALIASES (glibc) maps it to this server for the client. glibc
+        # resolves the target through DNS only, so skip if that does not work here.
+        alias = 'larry'
+        aliases_file = os.path.join(self.admin.local_session_dir, 'hostaliases')
+        with open(aliases_file, 'w') as f:
+            f.write('{0} {1}\n'.format(alias, lib.get_hostname()))
+
+        env = os.environ.copy()
+        env['HOSTALIASES'] = aliases_file
+        if subprocess.run(['getent', 'ahosts', alias], env=env, stdout=subprocess.DEVNULL).returncode != 0:
+            self.skipTest('the client cannot resolve {0} with HOSTALIASES'.format(alias))
+
+        config = IrodsConfig()
+        resource_name = 'larryResc'
+        big_file = os.path.join(self.admin.local_session_dir, 'big_file_to_test_host_alias')
+        data_object = 'big_file_to_test_host_alias'
+
+        try:
+            with lib.file_backed_up(config.server_config_path):
+                config.server_config['host_resolution'] = {
+                    'host_entries': [
+                        {
+                            'address_type': 'local',
+                            'addresses': [socket.gethostname(), alias]
+                        }
+                    ]
+                }
+                lib.update_json_file_from_dict(config.server_config_path, config.server_config)
+                IrodsController().reload_configuration()
+
+                try:
+                    hostuser = getpass.getuser()
+                    lib.make_file(big_file, 35000000)
+                    self.admin.assert_icommand("iadmin mkresc {0} unixfilesystem {1}:/tmp/{2}/{0}".format(resource_name, alias, hostuser),
+                                               'STDOUT_SINGLELINE', alias)
+                    self.admin.assert_icommand(['iput', '-V', '--multi-connection', '-R', resource_name, big_file, data_object],
+                                               'STDOUT_SINGLELINE', ['Parallel put:', 'host:' + alias], env=env)
+                    self.admin.assert_icommand(['ils', '-L', data_object], 'STDOUT_SINGLELINE', [' & ', '35000000'])
+
+                finally:
+                    self.admin.run_icommand(['irm', '-f', data_object])
+                    self.admin.run_icommand(['iadmin', 'rmresc', resource_name])
+        finally:
+            IrodsController().reload_configuration()
+
     def test_host_access_control(self):
         pep_map = {
             'irods_rule_engine_plugin-irods_rule_language': textwrap.dedent('''
