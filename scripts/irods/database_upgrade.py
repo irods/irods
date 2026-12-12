@@ -287,6 +287,9 @@ def run_update(irods_config, cursor, is_upgrade):
 
         # Add grid configuration setting for toggling logical quota enforcement
         database_connect.execute_sql_statement(cursor, "insert into R_GRID_CONFIGURATION values ('logical_quotas', 'enabled', '0');")
+    elif new_schema_version == 14:
+        database_connect.execute_sql_statement(cursor, "insert into R_SPECIFIC_QUERY (alias, sqlStr, create_ts) values ('get_maximum_permission_for_path', 'WITH target_user AS ( SELECT user_id FROM R_USER_MAIN WHERE user_name = ? AND zone_name = ? ), resolved_object AS ( SELECT coll_id AS object_id FROM R_COLL_MAIN WHERE coll_name = ? UNION SELECT d.data_id AS object_id FROM R_DATA_MAIN AS d JOIN R_COLL_MAIN AS c ON c.coll_id = d.coll_id WHERE CONCAT(c.coll_name, ''/'', d.data_name) = ? ), grants AS ( SELECT a.access_type_id FROM R_OBJT_ACCESS AS a JOIN target_user AS u ON u.user_id = a.user_id JOIN resolved_object AS o ON o.object_id = a.object_id UNION ALL SELECT a.access_type_id FROM R_USER_GROUP AS ug JOIN target_user AS u ON u.user_id = ug.user_id JOIN R_OBJT_ACCESS AS a ON a.user_id = ug.group_user_id JOIN resolved_object AS o ON o.object_id = a.object_id ) SELECT access_type_id FROM grants ORDER BY access_type_id DESC LIMIT 1;
+', '1388534400');")
     else:
         raise IrodsError('Upgrade to schema version %d is unsupported.' % (new_schema_version))
 
