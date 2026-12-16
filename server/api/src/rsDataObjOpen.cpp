@@ -111,7 +111,7 @@ namespace
 
     constexpr auto minimum_valid_file_descriptor = 3;
 
-    // Checks the transfer layout sent in TRANSFER_LAYOUT_KW (see irods/transfer_layout.hpp).
+    // Checks the transfer layout sent in TRANSFER_LAYOUT_KW.
     // The layout must agree with DATA_SIZE_KW (or the data size in the input) and NUM_THREADS_KW
     // when the client sent them.
     auto validate_transfer_layout(DataObjInp& _inp, const char* _layout) -> int

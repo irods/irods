@@ -75,7 +75,7 @@ struct l1desc
 
     std::string replica_token;
 
-    // The transfer layout sent by the client (JSON text, see irods/transfer_layout.hpp).
+    // The transfer layout sent by the client, as JSON text.
     // Empty if the client did not send one.
     std::string transfer_layout;
 };

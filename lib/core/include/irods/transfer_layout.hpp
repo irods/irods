@@ -17,17 +17,16 @@
 /// }
 /// \endcode
 ///
-/// Each entry in \p parts belongs to one thread, so the number of threads is the number of entries.
+/// \p size, \p offset and \p length are in bytes. Each entry in \p parts belongs to one thread, so
+/// the number of threads is the number of entries.
 ///
 /// A client that writes a replica over several connections passes the layout as the value of
-/// TRANSFER_LAYOUT_KW on every open of the replica, along with NUM_THREADS_KW and DATA_SIZE_KW.
-/// The server validates it and stores it in the L1 descriptor so that resource plugins can use it.
-/// Each connection writes the part starting at the offset of its first write.
+/// \c TRANSFER_LAYOUT_KW on every open of the replica, along with \c NUM_THREADS_KW and \c DATA_SIZE_KW.
+/// The server validates the layout and stores it in the L1 descriptor so that resource plugins can use it.
+/// Each connection writes one part, and the offset of its first write tells a resource plugin which part
+/// that is.
 ///
-/// Servers that do not support transfer layouts ignore the keyword.
-///
-/// With --multi-connection, iput gets the number of threads from
-/// rc_get_resource_info_for_operation() and builds the layout with make_layout().
+/// Servers that do not support transfer layouts ignore the \c TRANSFER_LAYOUT_KW keyword.
 ///
 /// \since 5.1.90
 
@@ -67,7 +66,7 @@ namespace irods::transfer_layout
     ///
     /// The parts must be sorted by offset and must cover the range [0, \p _expected_size)
     /// exactly, with no gaps or overlaps. There must be at least one part and no more than
-    /// MAX_NUM_CONFIG_TRAN_THR.
+    /// \c MAX_NUM_CONFIG_TRAN_THR.
     ///
     /// \param[in] _layout                   The layout.
     /// \param[in] _expected_size            The number of bytes in the transfer.

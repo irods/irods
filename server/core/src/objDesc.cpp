@@ -746,7 +746,7 @@ namespace irods
             duplicate_replica.cond_input()[KEY_VALUE_PASSTHROUGH_KW] = cond_input.at(KEY_VALUE_PASSTHROUGH_KW);
         }
 
-        // Keep the transfer layout so that resource plugins can use it (see irods/transfer_layout.hpp).
+        // Keep the transfer layout so that resource plugins can use it.
         // rsDataObjOpen has already validated it. Other opens ignore it (see applies_to).
         if (irods::transfer_layout::applies_to(_inp) && cond_input.contains(TRANSFER_LAYOUT_KW)) {
             l1desc.transfer_layout = cond_input.at(TRANSFER_LAYOUT_KW).value();

@@ -35,7 +35,8 @@ extern "C" {
 /// \endparblock
 /// \param[out] _out_info \parblock a JSON string with keys \p "host" and \p "resource_hierarchy", identifying target
 ///                       server and supplying a resource hierarchy string denoting a specific data object replica for
-///                       the logical path given as input.
+///                       the logical path given as input. When \p oprType is \p PUT_OPR or \p GET_OPR, it
+///                       also includes \p "number_of_threads".
 ///
 /// On success, \p _out_info will have the following structure:
 /// \code{.js}
