@@ -5,6 +5,11 @@ import unittest
 
 from . import session
 from .. import test
+from ..configuration import IrodsConfig
+from ..controller import IrodsController
+from ..core_file import temporary_core_file
+
+plugin_name = IrodsConfig().default_rule_engine_plugin
 
 class Test_Itouch(session.make_sessions_mixin([('otherrods', 'rods')], [('alice', 'apass')]), unittest.TestCase):
 
@@ -260,6 +265,34 @@ class Test_Itouch(session.make_sessions_mixin([('otherrods', 'rods')], [('alice'
             with self.subTest(f'Data object name: [{data_object}]'):
                 self.user.assert_icommand(['itouch', data_object])
                 self.user.assert_icommand(['ils', data_object], 'STDOUT', [data_object])
+
+    @unittest.skipIf(test.settings.RUN_IN_TOPOLOGY, 'Skip for Topology Testing')
+    @unittest.skipUnless(plugin_name in ('irods_rule_engine_plugin-python',
+                                        'irods_rule_engine_plugin-irods_rule_language'),
+                         'Requires the Python or native rule engine')
+    def test_itouch_reports_error_code_when_pre_pep_rejects_request__issue_9176(self):
+        config = IrodsConfig()
+        data_object = os.path.join(self.admin.session_collection, 'issue_9176')
+
+        try:
+            with temporary_core_file() as core:
+                if plugin_name == 'irods_rule_engine_plugin-python':
+                    core.add_rule('def pep_api_touch_pre(rule_args, callback, rei):\n    return -1110000')
+                else:
+                    core.add_rule('''
+                        pep_api_touch_pre(*INSTANCE, *COMM, *JSON_INPUT) {
+                            msiOprDisallowed;
+                        }
+                    ''')
+                IrodsController(config).reload_configuration()
+
+                stdout, stderr, rc = self.admin.run_icommand(['itouch', data_object])
+                self.assertEqual(rc, 1)
+                self.assertEqual(stdout, '')
+                self.assertIn('-1110000 MSI_OPERATION_NOT_ALLOWED', stderr)
+                self.admin.assert_icommand(['ils', data_object], 'STDERR', ['does not exist'])
+        finally:
+            IrodsController(config).reload_configuration()
 
     def get_replica_mtime(self, path, replica_number):
         collection = os.path.dirname(path)

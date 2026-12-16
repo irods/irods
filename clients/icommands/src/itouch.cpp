@@ -1,5 +1,6 @@
 #include <irods/rodsClient.h>
 #include <irods/rodsError.h>
+#include <irods/rodsErrorTable.h>
 #include <irods/client_connection.hpp>
 #include <irods/irods_version.h>
 #include <irods/touch.h>
@@ -76,7 +77,12 @@ int main(int _argc, char* _argv[])
         utils::warn_if_connected_to_potentially_incompatible_server(comm_ref);
 
         if (const auto ec = rc_touch(&comm_ref, json_input.data()); ec < 0) {
-            printErrorStack(comm_ref.rError);
+            if (comm_ref.rError && comm_ref.rError->len > 0) {
+                printErrorStack(comm_ref.rError);
+            }
+            else {
+                fmt::print(stderr, "Error: {} {}\n", ec, rodsErrorName(ec, nullptr));
+            }
             return 1;
         }
 
