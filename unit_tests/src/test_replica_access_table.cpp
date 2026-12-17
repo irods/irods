@@ -115,7 +115,7 @@ TEST_CASE("replica_access_table")
 TEST_CASE("replica_access_table erase_pid_and_check_if_last")
 {
     rat::init("irods_replica_access_table_test", 100'000);
-    irods::at_scope_exit cleanup{[] { rat::deinit(); }};
+    const irods::at_scope_exit cleanup{[] { rat::deinit(); }};
 
     const auto token = rat::create_new_entry(13000, 0, 4000);
     rat::append_pid(token, 13000, 0, 5000);
@@ -152,7 +152,7 @@ TEST_CASE("replica_access_table erase_pid_and_check_if_last")
 TEST_CASE("replica_access_table erase_pid_and_check_if_last finds exactly one last PID when called concurrently")
 {
     rat::init("irods_replica_access_table_test", 100'000);
-    irods::at_scope_exit cleanup{[] { rat::deinit(); }};
+    const irods::at_scope_exit cleanup{[] { rat::deinit(); }};
 
     constexpr int number_of_agents = 16;
     constexpr int iterations = 200;

@@ -255,7 +255,7 @@ namespace irods::experimental::replica_access_table
     {
         // The PID is removed and the remaining PIDs are checked under one exclusive lock, so
         // no other process can change the entry in between.
-        bi::scoped_lock lk{*g_mutex};
+        const bi::scoped_lock lk{*g_mutex};
 
         const auto iter = g_map->find(key_type{_token.data(), *g_allocator});
         if (iter == g_map->end()) {
