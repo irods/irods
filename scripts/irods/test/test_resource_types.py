@@ -1,5 +1,6 @@
 from pathlib import Path
 from threading import Timer
+import filecmp
 import getpass
 import hashlib
 import inspect
@@ -2344,6 +2345,40 @@ class Test_Resource_Compound(ChunkyDevTest, ResourceSuite, unittest.TestCase):
             admin_session.assert_icommand("iadmin modresc origResc name demoResc", 'STDOUT_SINGLELINE', 'rename', input='yes\n')
         shutil.rmtree(os.path.join('/tmp', self.archive_resc + '_vault'), ignore_errors=True)
         shutil.rmtree(os.path.join('/tmp', self.cache_resc + '_vault'), ignore_errors=True)
+
+    def test_multi_connection_put_to_compound_resource(self):
+        # iput --multi-connection writes the cache replica over several connections, and the
+        # compound resource then replicates it to the archive. A get after trimming the cache
+        # replica stages it from the archive, which must not use the put's transfer layout.
+        filename = 'test_multi_connection_put_to_compound_resource'
+        local_file = os.path.join(self.admin.local_session_dir, filename)
+        retrieved_file = local_file + '.get'
+        logical_path = os.path.join(self.admin.session_collection, filename)
+
+        try:
+            for size in [40000000, 50000000]:
+                lib.make_file(local_file, size, 'random')
+                self.admin.assert_icommand(['iput', '-f', '-K', '--multi-connection', local_file, logical_path])
+
+                for resc in [self.cache_resc, self.archive_resc]:
+                    self.admin.assert_icommand(['ils', '-l', logical_path], 'STDOUT_SINGLELINE', [resc, ' & ', str(size)])
+
+                # Trim the cache replica. Its number changes once it has been staged.
+                cache_replica_number, _, ec = self.admin.run_icommand(['iquest', '%s',
+                    "select DATA_REPL_NUM where COLL_NAME = '{}' and DATA_NAME = '{}' and DATA_RESC_HIER = 'demoResc;{}'".format(
+                        self.admin.session_collection, filename, self.cache_resc)])
+                self.assertEqual(0, ec)
+                self.admin.assert_icommand(['itrim', '-N1', '-n', cache_replica_number.strip(), logical_path],
+                                           'STDOUT', 'data objects trimmed = 1')
+                self.admin.assert_icommand(['iget', '-f', logical_path, retrieved_file])
+                self.assertTrue(filecmp.cmp(local_file, retrieved_file, shallow=False))
+                self.admin.assert_icommand(['ils', '-l', logical_path], 'STDOUT_SINGLELINE', [self.cache_resc, ' & ', str(size)])
+
+        finally:
+            self.admin.run_icommand(['irm', '-f', logical_path])
+            for f in [local_file, retrieved_file]:
+                if os.path.exists(f):
+                    os.unlink(f)
 
     def test_checksums_not_computed_for_archive__issue_6089(self):
         filename = 'test_checksums_not_computed_for_archive__issue_6089'

@@ -251,6 +251,32 @@ namespace irods::experimental::replica_access_table
         return std::nullopt;
     } // erase_pid
 
+    auto erase_pid_and_check_if_last(replica_token_view_type _token, pid_t _pid) -> bool
+    {
+        // The PID is removed and the remaining PIDs are checked under one exclusive lock, so
+        // no other process can change the entry in between.
+        const bi::scoped_lock lk{*g_mutex};
+
+        const auto iter = g_map->find(key_type{_token.data(), *g_allocator});
+        if (iter == g_map->end()) {
+            return true;
+        }
+
+        auto& pids = iter->second.agent_pids;
+
+        if (const auto pos = std::find(pids.begin(), pids.end(), _pid); pos != pids.end()) {
+            pids.erase(pos);
+        }
+
+        if (!pids.empty()) {
+            return false;
+        }
+
+        g_map->erase(iter);
+
+        return true;
+    } // erase_pid_and_check_if_last
+
     auto erase_pid(pid_t _pid) -> void
     {
         bi::scoped_lock lk{*g_mutex};

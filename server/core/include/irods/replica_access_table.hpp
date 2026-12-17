@@ -144,6 +144,27 @@ namespace irods::experimental::replica_access_table
     /// \since 4.2.9
     auto erase_pid(replica_token_view_type _token, pid_t _pid) -> std::optional<restorable_entry>;
 
+    /// Removes a PID from the entry's PID list and returns whether the list is now empty, all
+    /// while holding the table's exclusive lock.
+    ///
+    /// Use this function when what happens next depends on whether other agents still have the
+    /// replica open. Calling erase_pid() and then contains() releases the lock between the two
+    /// calls, so several agents can each remove their PID before any of them checks, and then
+    /// none of them finds another agent.
+    ///
+    /// If the list becomes empty, the entry is removed, as with erase_pid().
+    ///
+    /// \param[in] _token The replica token mapped to the replica.
+    /// \param[in] _pid   The PID to remove. If it is not in the entry's PID list, nothing is
+    ///                   removed.
+    ///
+    /// \return A boolean.
+    /// \retval true  If no PIDs remain for \p _token, or if \p _token is not in the table.
+    /// \retval false Otherwise.
+    ///
+    /// \since 5.2.0
+    auto erase_pid_and_check_if_last(replica_token_view_type _token, pid_t _pid) -> bool;
+
     /// Permanently removes a PID from all entries.
     ///
     /// This function is provided in cases where the agent exits or terminates in an

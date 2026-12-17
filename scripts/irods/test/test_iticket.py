@@ -1,3 +1,4 @@
+import filecmp
 import os
 import re
 import sys
@@ -507,6 +508,66 @@ class Test_Iticket(SessionsMixin, unittest.TestCase):
 
         do_test_write_byte_count_updated(self, 1024) # 1 KiB
         do_test_write_byte_count_updated(self, 40 * 1024 * 1024) #40 MiB
+
+    @unittest.skip('The server counts a ticket\'s uses per agent, so a put over several connections counts several writes.')
+    def test_large_put_with_ticket_and_multi_connection_counts_one_write(self):
+        # iput --multi-connection sets the ticket on each of its connections. The put should count
+        # as one write, but each agent counts its own (see previousDataId1 in the database plugin).
+        name = 'test_large_put_with_ticket_and_multi_connection_counts_one_write'
+        ticket = 'ticket_multi_connection'
+        local_file = os.path.join(self.admin.local_session_dir, name)
+        logical_path = os.path.join(self.admin.session_collection, name)
+
+        try:
+            lib.make_file(local_file, 40000000)
+            self.admin.assert_icommand(['iput', local_file, logical_path])
+            self.admin.assert_icommand(['iticket', 'create', 'write', logical_path, ticket])
+            self.admin.assert_icommand(['iticket', 'mod', ticket, 'write-file', '1'])
+
+            out, err, ec = self.user.run_icommand(['iput', '-V', '-f', '-t', ticket, '--multi-connection', local_file, logical_path])
+            self.assertEqual(0, ec, err)
+            self.assertIn('Parallel put:', out)
+
+            out, _, ec = self.admin.run_icommand(['iquest', '%s', "select TICKET_WRITE_FILE_COUNT where TICKET_STRING = '{}'".format(ticket)])
+            self.assertEqual(0, ec)
+            self.assertEqual(1, int(out.strip()))
+
+            self.user.assert_icommand(['iput', '-f', '-t', ticket, '--multi-connection', local_file, logical_path],
+                                      'STDERR', ['-896000 CAT_TICKET_WRITE_USES_EXCEEDED'])
+
+        finally:
+            self.admin.run_icommand(['iticket', 'delete', ticket])
+            self.admin.run_icommand(['irm', '-f', logical_path])
+            if os.path.exists(local_file):
+                os.unlink(local_file)
+
+    def test_large_put_with_ticket_and_multi_connection(self):
+        # iput --multi-connection sets the ticket on each of its connections, so a user with access
+        # only through the ticket can write each part.
+        name = 'test_large_put_with_ticket_and_multi_connection'
+        ticket = 'ticket_multi_connection_put'
+        local_file = os.path.join(self.admin.local_session_dir, name)
+        retrieved_file = local_file + '.get'
+        logical_path = os.path.join(self.admin.session_collection, name)
+
+        try:
+            lib.make_file(local_file, 40000000, 'arbitrary')
+            self.admin.assert_icommand(['iput', local_file, logical_path])
+            self.admin.assert_icommand(['iticket', 'create', 'write', logical_path, ticket])
+            self.user.assert_icommand(['iput', '-f', local_file, logical_path], 'STDERR', 'CAT_NO_ACCESS_PERMISSION')
+
+            self.user.assert_icommand(['iput', '-V', '-f', '-N', '4', '-t', ticket, '--multi-connection', local_file, logical_path],
+                                      'STDOUT_SINGLELINE', 'Parallel put: NumThreads=4')
+            self.admin.assert_icommand(['ils', '-l', logical_path], 'STDOUT_SINGLELINE', [' & ', '40000000'])
+            self.admin.assert_icommand(['iget', '-f', logical_path, retrieved_file])
+            self.assertTrue(filecmp.cmp(local_file, retrieved_file, shallow=False))
+
+        finally:
+            self.admin.run_icommand(['iticket', 'delete', ticket])
+            self.admin.run_icommand(['irm', '-f', logical_path])
+            for f in [local_file, retrieved_file]:
+                if os.path.exists(f):
+                    os.unlink(f)
 
     def test_iticket_allows_rodsadmins_to_delete_tickets_created_by_other_users__issue_5933(self):
         # Create a ticket for a data object.

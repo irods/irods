@@ -48,6 +48,7 @@ static int parse_program_options(
         ("data_type,D", po::value<std::string>(), "dataType - the data type string")
         ("restart_file,X", po::value<std::string>(), "restartFile - specifies that the restart option is on and the restartFile input specifies a local file that contains the restart information.")
         ("ignore-symlinks", "ignore symlinks.")
+        ("multi-connection", "upload large files over several connections instead of the parallel transfer portal.")
         ("lfrestart", po::value<std::string>(), "lfRestartFile - specifies that the large file restart option is on and the lfRestartFile input specifies a local file that contains the restart information.")
         ("retries", po::value<int>(), "count - Retry the iput in case of error. The 'count' input specifies the number of times to retry. It must be used with the -X option")
         ("purgec", "Purge the staged cache copy after uploading an object to a")
@@ -188,6 +189,9 @@ static int parse_program_options(
     }
     if (global_prog_ops_var_map.count("ignore-symlinks")) {
         _rods_args.link = 1;
+    }
+    if (global_prog_ops_var_map.count("multi-connection")) {
+        _rods_args.multi_connection = 1;
     }
     if ( global_prog_ops_var_map.count( "lfrestart" ) ) {
         _rods_args.lfrestart = 1;

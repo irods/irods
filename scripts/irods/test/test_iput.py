@@ -1,6 +1,8 @@
+import filecmp
 import json
 import os
 import psutil
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -17,15 +19,31 @@ from ..controller import IrodsController
 rodsadmins = [('otherrods', 'rods')]
 rodsusers  = [('alice', 'apass')]
 
-class Test_Iput(session.make_sessions_mixin(rodsadmins, rodsusers), unittest.TestCase):
+# iput -V prints this line when it sends a file over several connections (--multi-connection).
+PARALLEL_PUT_MARKER = 'Parallel put:'
+
+
+class Test_Iput_Large_File_Base(session.make_sessions_mixin(rodsadmins, rodsusers)):
+    """
+    Tests which put files large enough for a parallel transfer.
+
+    Every iput goes through iput(), which adds iput_options. Test_Iput runs these tests with
+    the default put and Test_Iput_Multi_Connection runs them with --multi-connection.
+    """
+
+    # Options added to each iput.
+    iput_options = []
 
     def setUp(self):
-        super(Test_Iput, self).setUp()
+        super(Test_Iput_Large_File_Base, self).setUp()
         self.admin = self.admin_sessions[0]
         self.user = self.user_sessions[0]
 
     def tearDown(self):
-        super(Test_Iput, self).tearDown()
+        super(Test_Iput_Large_File_Base, self).tearDown()
+
+    def iput(self, *args):
+        return ['iput'] + self.iput_options + list(args)
 
     def test_multithreaded_iput__issue_5675(self):
         user0 = self.user_sessions[0]
@@ -38,10 +56,10 @@ class Test_Iput(session.make_sessions_mixin(rodsadmins, rodsusers), unittest.Tes
             try:
                 lib.make_file(local_file, size)
 
-                put_thread_count = user0.run_icommand(['iput', '-v', local_file, dest_path])[0].split('|')[2].split()[0]
+                put_thread_count = user0.run_icommand(self.iput('-v', local_file, dest_path))[0].split('|')[2].split()[0]
                 self.assertEqual(int(put_thread_count), threads)
 
-                put_overwrite_thread_count = user0.run_icommand(['iput', '-f', '-v', local_file, dest_path])[0].split('|')[2].split()[0]
+                put_overwrite_thread_count = user0.run_icommand(self.iput('-f', '-v', local_file, dest_path))[0].split('|')[2].split()[0]
                 self.assertEqual(int(put_overwrite_thread_count), threads)
 
             finally:
@@ -76,10 +94,10 @@ class Test_Iput(session.make_sessions_mixin(rodsadmins, rodsusers), unittest.Tes
         lib.make_file(file_50mb, 50000000, 'arbitrary')
 
         data_object = 'foo'
-        self.admin.assert_icommand(['iput', file_50mb, data_object])
+        self.admin.assert_icommand(self.iput(file_50mb, data_object))
 
         # The following command should not result in a SYS_COPY_LEN_ERR error.
-        self.admin.assert_icommand(['iput', '-f', file_40mb, data_object])
+        self.admin.assert_icommand(self.iput('-f', file_40mb, data_object))
 
     @unittest.skipIf(False == test.settings.USE_MUNGEFS, "This test requires mungefs")
     def test_failure_in_data_transfer_for_overwrite(self):
@@ -114,7 +132,7 @@ class Test_Iput(session.make_sessions_mixin(rodsadmins, rodsusers), unittest.Tes
                 if not os.path.exists(local_file):
                     lib.make_file(local_file, file_size_in_bytes)
 
-                self.admin.assert_icommand(['iput', '-R', munge_resc, local_file, logical_path])
+                self.admin.assert_icommand(self.iput('-R', munge_resc, local_file, logical_path))
                 self.admin.assert_icommand(['irepl', '-R', target_resc_1, logical_path])
                 self.admin.assert_icommand(['irepl', '-R', target_resc_2, logical_path])
                 print(self.admin.run_icommand(['ils', '-l', logical_path])[0])
@@ -148,7 +166,7 @@ class Test_Iput(session.make_sessions_mixin(rodsadmins, rodsusers), unittest.Tes
                 assert_command(['mungefsctl', '--operations', 'write', '--err_no=28'])
 
                 self.admin.assert_icommand(
-                    ['iput', '-f', '-R', munge_resc, local_file, logical_path],
+                    self.iput('-f', '-R', munge_resc, local_file, logical_path),
                     'STDERR', 'UNIX_FILE_WRITE_ERR')
 
                 # check on the replicas after the put...
@@ -217,7 +235,7 @@ class Test_Iput(session.make_sessions_mixin(rodsadmins, rodsusers), unittest.Tes
                 assert_command(['mungefsctl', '--operations', 'write', '--err_no=28'])
 
                 self.admin.assert_icommand(
-                    ['iput', '-f', '-R', munge_resc, local_file, logical_path],
+                    self.iput('-f', '-R', munge_resc, local_file, logical_path),
                     'STDERR', 'UNIX_FILE_WRITE_ERR')
 
                 # check on the replicas after the put...
@@ -280,7 +298,7 @@ class Test_Iput(session.make_sessions_mixin(rodsadmins, rodsusers), unittest.Tes
                 if not os.path.exists(local_file):
                     lib.make_file(local_file, file_size_in_bytes)
 
-                self.admin.assert_icommand(['iput', '-K', '-R', munge_resc, local_file, logical_path])
+                self.admin.assert_icommand(self.iput('-K', '-R', munge_resc, local_file, logical_path))
                 self.admin.assert_icommand(['irepl', '-R', target_resc_1, logical_path])
                 self.admin.assert_icommand(['irepl', '-R', target_resc_2, logical_path])
                 print(self.admin.run_icommand(['ils', '-L', logical_path])[0])
@@ -314,7 +332,7 @@ class Test_Iput(session.make_sessions_mixin(rodsadmins, rodsusers), unittest.Tes
                 assert_command(['mungefsctl', '--operations', 'write', '--corrupt_data'])
 
                 self.admin.assert_icommand(
-                    ['iput', '-f', '-K', '-R', munge_resc, local_file, logical_path],
+                    self.iput('-f', '-K', '-R', munge_resc, local_file, logical_path),
                     'STDERR', 'USER_CHKSUM_MISMATCH')
 
                 # check on the replicas after the put...
@@ -382,7 +400,7 @@ class Test_Iput(session.make_sessions_mixin(rodsadmins, rodsusers), unittest.Tes
                     lib.make_file(local_file, file_size_in_bytes)
 
                 self.admin.assert_icommand(
-                    ['iput', '-K', '-R', munge_resc, local_file, logical_path],
+                    self.iput('-K', '-R', munge_resc, local_file, logical_path),
                     'STDERR', 'USER_CHKSUM_MISMATCH')
 
                 # check on the replicas after the put...
@@ -435,7 +453,7 @@ class Test_Iput(session.make_sessions_mixin(rodsadmins, rodsusers), unittest.Tes
                     lib.make_file(local_file, file_size_in_bytes)
 
                 # put the test data into irods on a specific resource
-                self.user.assert_icommand(['iput', '-R', target_resc_1, local_file, logical_path])
+                self.user.assert_icommand(self.iput('-R', target_resc_1, local_file, logical_path))
                 self.user.assert_icommand(['irepl', '-R', target_resc_3, logical_path])
 
                 def assert_object_is_good():
@@ -460,11 +478,11 @@ class Test_Iput(session.make_sessions_mixin(rodsadmins, rodsusers), unittest.Tes
 
                 # TODO: This overwrites some existing replica but will not emit an error. Might change in future.
                 # implicitly target default resource, which has no replica
-                #self.user.assert_icommand(['iput', '-f', local_file, logical_path], 'STDERR', 'HIERARCHY_ERROR')
+                #self.user.assert_icommand(self.iput('-f', local_file, logical_path), 'STDERR', 'HIERARCHY_ERROR')
                 #assert_object_is_good()
 
                 # target a specific resource which has no replica
-                self.user.assert_icommand(['iput', '-R', target_resc_2, '-f', local_file, logical_path], 'STDERR', 'HIERARCHY_ERROR')
+                self.user.assert_icommand(self.iput('-R', target_resc_2, '-f', local_file, logical_path), 'STDERR', 'HIERARCHY_ERROR')
                 assert_object_is_good()
 
             finally:
@@ -477,6 +495,175 @@ class Test_Iput(session.make_sessions_mixin(rodsadmins, rodsusers), unittest.Tes
         do_test_force_iput_to_new_resource_results_in_error__issue_5575(self, 1024)
         do_test_force_iput_to_new_resource_results_in_error__issue_5575(self, 40000000)
 
+
+    @unittest.skipIf(test.settings.RUN_IN_TOPOLOGY, "Skip for Topology Testing")
+    def test_checksum_is_erased_on_parallel_overwrite__issue_5496(self):
+        self.do_test_issue_5496_impl(40000000)
+
+    # A helper function for testing changes that resolve issue 5496.
+    def do_test_issue_5496_impl(self, file_size_in_bytes):
+        data_object = 'foo'
+
+        # Create a new data object.
+        self.admin.assert_icommand(['istream', 'write', '-k', data_object], input='small amount of data')
+
+        # Verify that the replica has a checksum.
+        gql = "select DATA_CHECKSUM where COLL_NAME = '{0}' and DATA_NAME = '{1}'"
+        checksum, err, ec = self.admin.run_icommand(['iquest', '%s', gql.format(self.admin.session_collection, data_object)])
+        self.assertEqual(ec, 0)
+        self.assertEqual(len(err), 0)
+        self.assertGreater(len(checksum.strip()), len('sha2:'))
+
+        # Overwrite the data object via a force-put.
+        local_file = os.path.join(tempfile.gettempdir(), 'issue_5496.txt')
+        lib.make_file(local_file, file_size_in_bytes, 'arbitrary')
+        self.admin.assert_icommand(self.iput('-f', local_file, data_object))
+
+        # Show that the replica no longer has a checksum.
+        gql = "select DATA_CHECKSUM where COLL_NAME = '{0}' and DATA_NAME = '{1}'"
+        checksum, err, ec = self.admin.run_icommand(['iquest', '%s', gql.format(self.admin.session_collection, data_object)])
+        self.assertEqual(ec, 0)
+        self.assertEqual(len(err), 0)
+        self.assertEqual(len(checksum.strip()), 0)
+
+
+    def test_large_put_honors_checksum_metadata_and_acl_options(self):
+        data_name = 'test_large_put_honors_checksum_metadata_and_acl_options'
+        local_file = os.path.join(self.admin.local_session_dir, data_name)
+        logical_path = os.path.join(self.admin.session_collection, data_name)
+        user_copy = os.path.join(self.user.local_session_dir, data_name + '.get')
+
+        try:
+            lib.make_file(local_file, 40000000, 'random')
+            expected_checksum = 'sha2:' + lib.file_digest(local_file, 'sha256', encoding='base64')
+
+            self.admin.assert_icommand(
+                self.iput('-k', '--metadata', 'a;v;u', '--acl', 'read {};'.format(self.user.username), local_file, logical_path))
+
+            self.admin.assert_icommand(['ils', '-L', logical_path], 'STDOUT_SINGLELINE', [' & ', '40000000'])
+            self.admin.assert_icommand(['ils', '-L', logical_path], 'STDOUT_SINGLELINE', expected_checksum)
+            self.admin.assert_icommand(['imeta', 'ls', '-d', logical_path], 'STDOUT_SINGLELINE', 'value: v')
+            self.admin.assert_icommand(['ils', '-A', logical_path], 'STDOUT_SINGLELINE', self.user.username + '#')
+
+            # The ACL lets the user read the data, which must match the local file. The user also
+            # needs to see the collection to find it.
+            self.admin.assert_icommand(['ichmod', 'read', self.user.username, self.admin.session_collection])
+            self.user.assert_icommand(['iget', logical_path, user_copy])
+            self.assertTrue(filecmp.cmp(local_file, user_copy, shallow=False))
+
+        finally:
+            self.admin.run_icommand(['irm', '-f', logical_path])
+            for f in [local_file, user_copy]:
+                if os.path.exists(f):
+                    os.unlink(f)
+
+    def test_large_put_with_verify_checksum(self):
+        data_name = 'test_large_put_with_verify_checksum'
+        local_file = os.path.join(self.admin.local_session_dir, data_name)
+        other_file = local_file + '.other'
+        logical_path = os.path.join(self.admin.session_collection, data_name)
+
+        try:
+            lib.make_file(local_file, 40000000, 'random')
+            lib.make_file(other_file, 50000000, 'random')
+
+            self.admin.assert_icommand(self.iput('-K', other_file, logical_path))
+            self.admin.assert_icommand(['ils', '-L', logical_path], 'STDOUT_SINGLELINE',
+                                       'sha2:' + lib.file_digest(other_file, 'sha256', encoding='base64'))
+
+            # Overwrite with a smaller file.
+            self.admin.assert_icommand(self.iput('-f', '-K', local_file, logical_path))
+            self.admin.assert_icommand(['ils', '-L', logical_path], 'STDOUT_SINGLELINE', [' & ', '40000000'])
+            self.admin.assert_icommand(['ils', '-L', logical_path], 'STDOUT_SINGLELINE',
+                                       'sha2:' + lib.file_digest(local_file, 'sha256', encoding='base64'))
+
+        finally:
+            self.admin.run_icommand(['irm', '-f', logical_path])
+            for f in [local_file, other_file]:
+                if os.path.exists(f):
+                    os.unlink(f)
+
+    def test_recursive_put_of_small_and_large_files(self):
+        # Small files are sent in a single buffer and large files in parts. Mixing them checks that
+        # the settings for one file are not carried over to the next.
+        dir_name = 'test_recursive_put_of_small_and_large_files'
+        local_dir = os.path.join(self.admin.local_session_dir, dir_name)
+        logical_path = os.path.join(self.admin.session_collection, dir_name)
+        retrieved_dir = local_dir + '.get'
+        sizes = {'a_empty': 0, 'b_small': 5000000, 'c_large': 40000000, 'd_small': 3000000, 'e_large': 34603009}
+
+        try:
+            lib.make_dir_p(local_dir)
+            for name, size in sizes.items():
+                lib.make_file(os.path.join(local_dir, name), size, 'random')
+
+            self.admin.assert_icommand(self.iput('-r', local_dir, logical_path))
+            self.admin.assert_icommand(['iget', '-r', logical_path, retrieved_dir])
+
+            for name, size in sizes.items():
+                self.admin.assert_icommand(['ils', '-l', os.path.join(logical_path, name)],
+                                           'STDOUT_SINGLELINE', [' & ', str(size)])
+                self.assertTrue(filecmp.cmp(os.path.join(local_dir, name), os.path.join(retrieved_dir, name),
+                                            shallow=False), name)
+
+        finally:
+            self.admin.run_icommand(['irm', '-rf', logical_path])
+            shutil.rmtree(local_dir, ignore_errors=True)
+            shutil.rmtree(retrieved_dir, ignore_errors=True)
+
+    def test_large_put_with_all_flag_updates_all_replicas(self):
+        rescs = ['test_large_put_all_resc1', 'test_large_put_all_resc2', 'test_large_put_all_resc3']
+        data_name = 'test_large_put_with_all_flag_updates_all_replicas'
+        local_file = os.path.join(self.user.local_session_dir, data_name)
+        local_file2 = local_file + '.2'
+        retrieved_file = local_file + '.get'
+        logical_path = os.path.join(self.user.session_collection, data_name)
+
+        try:
+            for resc in rescs:
+                lib.create_ufs_resource(self.admin, resc)
+
+            lib.make_file(local_file, 40000000, 'random')
+            self.user.assert_icommand(self.iput('-R', rescs[0], local_file, logical_path))
+            for resc in rescs[1:]:
+                self.user.assert_icommand(['irepl', '-R', resc, logical_path])
+
+            lib.make_file(local_file2, 50000000, 'random')
+            self.user.assert_icommand(self.iput('-a', '-f', local_file2, logical_path))
+
+            # Without --multi-connection, the server updates the other replicas after it replies
+            # to the client, so iput can return before they are unlocked.
+            lib.delayAssert(lambda: ' ? ' not in self.user.run_icommand(['ils', '-l', logical_path])[0])
+
+            for resc in rescs:
+                self.user.assert_icommand(['ils', '-l', logical_path], 'STDOUT_SINGLELINE', [resc, ' & ', '50000000'])
+                self.user.assert_icommand(['iget', '-f', '-R', resc, logical_path, retrieved_file])
+                self.assertTrue(filecmp.cmp(local_file2, retrieved_file, shallow=False), resc)
+
+        finally:
+            self.user.run_icommand(['irm', '-f', logical_path])
+            for resc in rescs:
+                self.admin.run_icommand(['iadmin', 'rmresc', resc])
+            for f in [local_file, local_file2, retrieved_file]:
+                if os.path.exists(f):
+                    os.unlink(f)
+
+
+class Test_Iput(Test_Iput_Large_File_Base, unittest.TestCase):
+
+    def test_large_put_does_not_use_multiple_connections_by_default(self):
+        data_name = 'test_large_put_does_not_use_multiple_connections_by_default'
+        local_file = os.path.join(self.admin.local_session_dir, data_name)
+
+        try:
+            lib.make_file(local_file, 40000000, 'arbitrary')
+            out, _, ec = self.admin.run_icommand(['iput', '-V', local_file, data_name])
+            self.assertEqual(0, ec)
+            self.assertNotIn(PARALLEL_PUT_MARKER, out)
+
+        finally:
+            self.admin.run_icommand(['irm', '-f', data_name])
+            os.unlink(local_file)
 
     def test_iput_all_flag_updates_all_replicas__issue_8629(self):
         resc1 = 'test_iput_all_flag_resc1'
@@ -597,36 +784,6 @@ class Test_Iput(session.make_sessions_mixin(rodsadmins, rodsusers), unittest.Tes
     @unittest.skipIf(test.settings.RUN_IN_TOPOLOGY, "Skip for Topology Testing")
     def test_checksum_is_erased_on_single_buffer_overwrite__issue_5496(self):
         self.do_test_issue_5496_impl(500)
-
-    @unittest.skipIf(test.settings.RUN_IN_TOPOLOGY, "Skip for Topology Testing")
-    def test_checksum_is_erased_on_parallel_overwrite__issue_5496(self):
-        self.do_test_issue_5496_impl(40000000)
-
-    # A helper function for testing changes that resolve issue 5496.
-    def do_test_issue_5496_impl(self, file_size_in_bytes):
-        data_object = 'foo'
-
-        # Create a new data object.
-        self.admin.assert_icommand(['istream', 'write', '-k', data_object], input='small amount of data')
-
-        # Verify that the replica has a checksum.
-        gql = "select DATA_CHECKSUM where COLL_NAME = '{0}' and DATA_NAME = '{1}'"
-        checksum, err, ec = self.admin.run_icommand(['iquest', '%s', gql.format(self.admin.session_collection, data_object)])
-        self.assertEqual(ec, 0)
-        self.assertEqual(len(err), 0)
-        self.assertGreater(len(checksum.strip()), len('sha2:'))
-
-        # Overwrite the data object via a force-put.
-        local_file = os.path.join(tempfile.gettempdir(), 'issue_5496.txt')
-        lib.make_file(local_file, file_size_in_bytes, 'arbitrary')
-        self.admin.assert_icommand(['iput', '-f', local_file, data_object])
-
-        # Show that the replica no longer has a checksum.
-        gql = "select DATA_CHECKSUM where COLL_NAME = '{0}' and DATA_NAME = '{1}'"
-        checksum, err, ec = self.admin.run_icommand(['iquest', '%s', gql.format(self.admin.session_collection, data_object)])
-        self.assertEqual(ec, 0)
-        self.assertEqual(len(err), 0)
-        self.assertEqual(len(checksum.strip()), 0)
 
     def test_iput_with_apostrophe_logical_path__issue_5759(self):
         """Test iput with apostrophes in the logical path.
@@ -970,7 +1127,6 @@ class Test_Iput(session.make_sessions_mixin(rodsadmins, rodsusers), unittest.Tes
         # Show no data object exists, proving the symlink file was ignored.
         logical_path = f'{self.user.session_collection}/{symlink_dir_basename}/{symlink_file_basename}'
         self.assertFalse(lib.replica_exists(self.user, logical_path, 0))
-
 class test_iput_with_checksums(session.make_sessions_mixin(rodsadmins, rodsusers), unittest.TestCase):
 
     def setUp(self):
@@ -1220,3 +1376,53 @@ class test_iput_with_checksums(session.make_sessions_mixin(rodsadmins, rodsusers
 
     def overwrite_verify_stale_with_checksum(self, filename, expected_checksum):
         pass
+
+
+class Test_Iput_Multi_Connection(Test_Iput_Large_File_Base, unittest.TestCase):
+    """Runs the tests in Test_Iput_Large_File_Base with iput --multi-connection."""
+
+    iput_options = ['--multi-connection']
+
+    def put_and_check_whether_multiple_connections_are_used(self, file_size, options, expected):
+        data_name = 'put_and_check_whether_multiple_connections_are_used'
+        local_file = os.path.join(self.admin.local_session_dir, data_name)
+        retrieved_file = local_file + '.get'
+
+        try:
+            lib.make_file(local_file, file_size, 'random')
+            out, err, ec = self.admin.run_icommand(self.iput('-V', *options, local_file, data_name))
+            self.assertEqual(0, ec, err)
+            self.assertEqual(expected, PARALLEL_PUT_MARKER in out, out)
+
+            self.admin.assert_icommand(['iget', '-f', data_name, retrieved_file])
+            self.assertTrue(filecmp.cmp(local_file, retrieved_file, shallow=False))
+
+        finally:
+            self.admin.run_icommand(['irm', '-f', data_name])
+            for f in [local_file, retrieved_file]:
+                if os.path.exists(f):
+                    os.unlink(f)
+
+    def test_multiple_connections_are_used_for_large_files(self):
+        self.put_and_check_whether_multiple_connections_are_used(40000000, [], True)
+        self.put_and_check_whether_multiple_connections_are_used(40000000, ['-N', '2'], True)
+
+    def test_multiple_connections_are_not_used_for_files_sent_in_a_single_buffer(self):
+        self.put_and_check_whether_multiple_connections_are_used(1024, [], False)
+        self.put_and_check_whether_multiple_connections_are_used(32 * 1024 * 1024, [], False)
+
+    def test_multiple_connections_are_not_used_with_restart_options(self):
+        restart_file = os.path.join(self.admin.local_session_dir, 'restart_file')
+        lfrestart_file = os.path.join(self.admin.local_session_dir, 'lfrestart_file')
+
+        try:
+            self.put_and_check_whether_multiple_connections_are_used(40000000, ['-X', restart_file], False)
+            self.put_and_check_whether_multiple_connections_are_used(40000000, ['--lfrestart', lfrestart_file], False)
+
+        finally:
+            for f in [restart_file, lfrestart_file]:
+                if os.path.exists(f):
+                    os.unlink(f)
+
+    def test_multiple_connections_are_not_used_with_reconnect_option(self):
+        self.put_and_check_whether_multiple_connections_are_used(40000000, ['-T'], False)
