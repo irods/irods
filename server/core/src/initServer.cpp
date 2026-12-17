@@ -851,14 +851,12 @@ void close_all_l1_descriptors(RsComm& _comm)
                 // A client may write a replica over several connections, each served by its own
                 // agent (e.g. iput and the Python iRODS client). Only the last of those agents to
                 // exit finalizes the replica, so that the size recorded is the size after every
-                // agent has stopped writing. Each agent removes itself before checking, so the
-                // last one always finds no other agent.
+                // agent has stopped writing. Each agent removes itself and checks for other agents
+                // under one lock, so exactly one agent, the last, finds no other agent.
                 if (!fd_cache.replica_token.empty()) {
                     namespace rat = irods::experimental::replica_access_table;
 
-                    rat::erase_pid(fd_cache.replica_token, getpid());
-
-                    if (rat::contains(replica.data_id(), replica.replica_number())) {
+                    if (!rat::erase_pid_and_check_if_last(fd_cache.replica_token, getpid())) {
                         log_agent::debug("[{}:{}] Other agents still have the replica open. Leaving it for "
                                          "them to finalize. [path={}, replica_number={}]",
                                          __func__,
