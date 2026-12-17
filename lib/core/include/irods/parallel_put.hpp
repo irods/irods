@@ -5,7 +5,7 @@
 ///
 /// \brief Uploads a local file over several connections, each writing one part of the data object.
 ///
-/// \since 5.1.90
+/// \since 5.2.0
 
 #include <string>
 
@@ -48,7 +48,7 @@ namespace irods
     /// \retval 0        On success.
     /// \retval Non-zero On failure.
     ///
-    /// \since 5.1.90
+    /// \since 5.2.0
     auto parallel_put(RcComm& _comm,
                       const DataObjInp& _inp,
                       const char* _local_path,

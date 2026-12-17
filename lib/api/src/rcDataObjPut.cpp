@@ -131,7 +131,7 @@ rcDataObjPut( rcComm_t *conn, dataObjInp_t *dataObjInp, char *locFilePath ) {
     // Otherwise the data is sent over the portal below. The server picks the number of portal threads
     // in its reply, so the client cannot describe the split with a layout. Callers such as iput reuse
     // the same input for every file, so remove a layout left by an earlier put.
-    if (getValByKey(&dataObjInp->condInput, DATA_INCLUDED_KW) != NULL) {
+    if (getValByKey(&dataObjInp->condInput, DATA_INCLUDED_KW) != nullptr) {
         const auto layout = irods::transfer_layout::make_layout(dataObjInp->dataSize, 1).dump();
         addKeyVal(&dataObjInp->condInput, TRANSFER_LAYOUT_KW, layout.c_str());
     }

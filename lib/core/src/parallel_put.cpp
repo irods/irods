@@ -55,7 +55,7 @@ namespace
     // Shared by the threads to report progress the way the portal put does.
     struct progress
     {
-        RcComm& comm;
+        RcComm& comm; // NOLINT(cppcoreguidelines-avoid-const-or-ref-data-members)
         std::mutex mutex;
     };
 
@@ -161,7 +161,8 @@ namespace
         std::int64_t offset = _part.offset;
 
         while (remaining > 0 && !_failed) {
-            const auto to_read = static_cast<std::size_t>(std::min<std::int64_t>(remaining, buffer.size()));
+            const auto to_read =
+                static_cast<std::size_t>(std::min(remaining, static_cast<std::int64_t>(buffer.size())));
             const auto bytes_read = pread(local_fd, buffer.data(), to_read, offset);
 
             if (bytes_read <= 0) {
@@ -189,7 +190,7 @@ namespace
             remaining -= bytes_read;
             offset += bytes_read;
 
-            std::lock_guard lock{_progress.mutex};
+            const std::lock_guard lock{_progress.mutex};
             _progress.comm.transStat.bytesWritten += bytes_read;
             if (gGuiProgressCB) {
                 _progress.comm.operProgress.curFileSizeDone += bytes_read;
@@ -256,8 +257,8 @@ namespace irods
         std::string token;
         {
             char* fd_info{};
-            const auto free_fd_info =
-                at_scope_exit{[&fd_info] { std::free(fd_info); }}; // NOLINT(cppcoreguidelines-no-malloc)
+            // NOLINTNEXTLINE(cppcoreguidelines-no-malloc,cppcoreguidelines-owning-memory)
+            const auto free_fd_info = at_scope_exit{[&fd_info] { std::free(fd_info); }};
 
             if (parts[0].fd = rc_replica_open(parts[0].conn, &primary_inp, &fd_info); parts[0].fd < 0) {
                 return parts[0].fd;

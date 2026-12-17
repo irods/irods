@@ -185,7 +185,7 @@
 /// When defined, the L1 descriptor has a transfer_layout member and get_file_descriptor_info
 /// returns it as "transfer_layout". See irods/transfer_layout.hpp.
 ///
-/// \since 5.1.90
+/// \since 5.2.0
 #define IRODS_LIBRARY_FEATURE_TRANSFER_LAYOUT                             202610L
 
 // NOLINTEND

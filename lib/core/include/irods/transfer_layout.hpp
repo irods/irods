@@ -28,7 +28,7 @@
 ///
 /// Servers that do not support transfer layouts ignore the \c TRANSFER_LAYOUT_KW keyword.
 ///
-/// \since 5.1.90
+/// \since 5.2.0
 
 #include <nlohmann/json.hpp>
 
@@ -48,18 +48,24 @@ namespace irods::transfer_layout
     ///
     /// \return true if the layout applies, false otherwise.
     ///
-    /// \since 5.1.90
+    /// \since 5.2.0
     auto applies_to(const DataObjInp& _inp) -> bool;
 
     /// Builds a layout which splits \p _size bytes evenly over \p _number_of_threads threads,
     /// with the last thread receiving any remainder.
     ///
+    /// This function does not check \p _number_of_threads against \c MAX_NUM_CONFIG_TRAN_THR,
+    /// but validate_layout() rejects a layout with more parts than that, so the server will not
+    /// accept it. This is the same thread limit that portal (high-port) transfers have always
+    /// had, carried over to multi-1247 transfers that use a layout.
+    ///
     /// \param[in] _size              The number of bytes in the transfer.
-    /// \param[in] _number_of_threads The number of threads. Must be greater than zero.
+    /// \param[in] _number_of_threads The number of threads. Must be greater than zero and no
+    ///                               more than \c MAX_NUM_CONFIG_TRAN_THR.
     ///
     /// \return The layout.
     ///
-    /// \since 5.1.90
+    /// \since 5.2.0
     auto make_layout(std::int64_t _size, int _number_of_threads) -> nlohmann::json;
 
     /// Checks that a layout is well formed and describes the expected transfer.
@@ -74,7 +80,7 @@ namespace irods::transfer_layout
     ///
     /// \return 0 if the layout is valid, SYS_INVALID_INPUT_PARAM otherwise.
     ///
-    /// \since 5.1.90
+    /// \since 5.2.0
     auto validate_layout(const nlohmann::json& _layout, std::int64_t _expected_size, int _expected_number_of_parts)
         -> int;
 } // namespace irods::transfer_layout

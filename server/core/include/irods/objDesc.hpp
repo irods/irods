@@ -77,7 +77,7 @@ struct l1desc
 
     // The transfer layout sent by the client, as JSON text.
     // Empty if the client did not send one.
-    std::string transfer_layout;
+    std::string transfer_layout; // NOLINT(misc-non-private-member-variables-in-classes)
 };
 
 using l1desc_t = l1desc;

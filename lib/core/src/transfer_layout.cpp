@@ -13,7 +13,7 @@ namespace irods::transfer_layout
 {
     auto applies_to(const DataObjInp& _inp) -> bool
     {
-        return PUT_OPR == _inp.oprType && (_inp.openFlags & O_ACCMODE) != O_RDONLY;
+        return PUT_OPR == _inp.oprType && (_inp.openFlags & O_ACCMODE) != O_RDONLY; // NOLINT(hicpp-signed-bitwise)
     } // applies_to
 
     auto make_layout(std::int64_t _size, int _number_of_threads) -> nlohmann::json

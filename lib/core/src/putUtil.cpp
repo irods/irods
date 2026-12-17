@@ -47,7 +47,7 @@ namespace
     // an error in older servers' logs.
     auto server_supports_resource_info(const rcComm_t& _conn) -> bool
     {
-        if (!_conn.svrVersion) {
+        if (_conn.svrVersion == nullptr) {
             return false;
         }
 
@@ -56,7 +56,7 @@ namespace
     } // server_supports_resource_info
 
     // The number of threads to use when the server does not report one, which servers older than
-    // 5.1.90 do not. The server's default policy (msiSetNumThreads with default arguments) caps the
+    // 5.2.0 do not. The server's default policy (msiSetNumThreads with default arguments) caps the
     // number of threads at default_number_of_transfer_threads, and files large enough to be sent
     // this way reach that cap, so use it, or -N if smaller.
     auto default_number_of_threads(const dataObjInp_t& _inp, const rodsEnv& _env) -> int
@@ -110,7 +110,9 @@ namespace
             }
 
             for (int i = 0; i < output->rowCnt; ++i) {
-                const std::string_view hierarchy = &hierarchies->value[i * hierarchies->len];
+                // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+                const std::string_view hierarchy =
+                    &hierarchies->value[static_cast<std::size_t>(i) * static_cast<std::size_t>(hierarchies->len)];
                 if (hierarchy.substr(0, hierarchy.find(';')) == _resource) {
                     found = 1;
                 }
@@ -166,7 +168,7 @@ namespace
     // options that rely on the old put (restart and reconnect), and for servers that do not support
     // rc_get_resource_info_for_operation.
     //
-    // Servers from 5.1.90 report the number of threads. For older servers, the cap of the server's
+    // Servers from 5.2.0 report the number of threads. For older servers, the cap of the server's
     // default policy is used (see default_number_of_threads).
     auto put_with_transfer_layout(rcComm_t& _conn,
                                   const rodsArguments_t& _args,
@@ -208,8 +210,8 @@ namespace
         info_inp.oprType = PUT_OPR;
 
         char* info{};
-        const auto free_info =
-            irods::at_scope_exit{[&info] { std::free(info); }}; // NOLINT(cppcoreguidelines-no-malloc)
+        // NOLINTNEXTLINE(cppcoreguidelines-no-malloc,cppcoreguidelines-owning-memory)
+        const auto free_info = irods::at_scope_exit{[&info] { std::free(info); }};
 
         if (const auto ec = rc_get_resource_info_for_operation(&_conn, &info_inp, &info); ec != 0) {
             if (ec == SYS_UNMATCHED_API_NUM) {
